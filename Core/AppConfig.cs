@@ -47,6 +47,29 @@ public sealed class AppConfig
     public Dictionary<string, string> ProcessNotes { get; set; } = new();
 
     /// <summary>
+    /// 是否对接 Clash，统计每个软件"走节点（外网）"与"直连"的流量。
+    /// 开启后会自动把 Clash 的 find-process-mode 设为 always（否则拿不到进程名）。
+    /// 不用 Clash 的机器可以关掉。
+    /// </summary>
+    public bool EnableClashSplit { get; set; } = true;
+
+    /// <summary>
+    /// 代理 / 转发类进程：它们的流量是**其它应用流量的转发副本**，
+    /// 计入总量会翻倍，因此统计总流量时排除（列表里仍单独显示）。
+    /// 如果你用的代理工具不在下面，把进程名加进来即可。
+    /// </summary>
+    public List<string> RelayProcesses { get; set; } =
+    [
+        // Clash 系
+        "verge-mihomo", "mihomo", "clash", "clash-verge", "clash-win64", "cfw",
+        // v2ray / xray / sing-box 系
+        "v2ray", "xray", "sing-box", "v2rayN", "v2rayA",
+        // 其它常见代理
+        "ss-local", "shadowsocks", "trojan", "hysteria", "naive", "tun2socks",
+        "surge", "quantumult", "netch", "sstap",
+    ];
+
+    /// <summary>
     /// 分钟级历史数据保留天数。这是唯一占地方的一级：实测约 140 KB/天，
     /// 保留一年约 50 MB。小时级和天级数据极小（每年合计约 7 MB），一直保留。
     /// </summary>
@@ -91,6 +114,7 @@ public sealed class AppConfig
     {
         _blackSet = null;
         _whiteSet = null;
+        _relaySet = null;
         try
         {
             Directory.CreateDirectory(DataDir);
@@ -101,12 +125,17 @@ public sealed class AppConfig
 
     private HashSet<string>? _blackSet;
     private HashSet<string>? _whiteSet;
+    private HashSet<string>? _relaySet;
 
     public bool IsBlacklisted(string processName) =>
         (_blackSet ??= Normalize(BlacklistProcesses)).Contains(Strip(processName));
 
     public bool IsWhitelisted(string processName) =>
         (_whiteSet ??= Normalize(WhitelistProcesses)).Contains(Strip(processName));
+
+    /// <summary>是否是代理/转发类进程（其流量为其它应用的副本）。</summary>
+    public bool IsRelay(string processName) =>
+        (_relaySet ??= Normalize(RelayProcesses)).Contains(Strip(processName));
 
     /// <summary>加入黑名单（已存在则忽略），立即持久化。</summary>
     public void AddBlacklist(string processName)

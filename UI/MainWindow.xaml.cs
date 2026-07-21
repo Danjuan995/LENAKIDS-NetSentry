@@ -20,6 +20,7 @@ public partial class MainWindow : Window
     private readonly AppConfig _cfg;
     private readonly FirewallManager _fw;
     private readonly TrafficAggregator _agg;
+    private readonly ClashMonitor? _clash;
 
     private readonly ObservableCollection<ProcessRow> _rows = new();
     private readonly Dictionary<string, ProcessRow> _byName = new(StringComparer.OrdinalIgnoreCase);
@@ -28,11 +29,12 @@ public partial class MainWindow : Window
     /// <summary>曲线图当前显示的进程；null = 全部进程总计。</summary>
     private string? _chartTarget;
 
-    public MainWindow(AppConfig cfg, FirewallManager fw, TrafficAggregator agg)
+    public MainWindow(AppConfig cfg, FirewallManager fw, TrafficAggregator agg, ClashMonitor? clash = null)
     {
         _cfg = cfg;
         _fw = fw;
         _agg = agg;
+        _clash = clash;
         InitializeComponent();
 
         _view = new ListCollectionView(_rows) { IsLiveSorting = true, IsLiveFiltering = true };
@@ -81,6 +83,8 @@ public partial class MainWindow : Window
             $"今日累计  ↑ {Fmt.Bytes(dayUp)}   ↓ {Fmt.Bytes(dayDown)}      活动进程 {stats.Count}      " +
             $"已禁网 {_fw.Blocked.Count} 个";
 
+        UpdateProxyBanner(stats);
+
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var s in stats)
         {
@@ -101,6 +105,15 @@ public partial class MainWindow : Window
             row.DownBps = s.DownBps;
             row.DayUp = s.DayUp;
             row.DayDown = s.DayDown;
+            row.LoopShare = s.LoopShare;
+            if (_clash?.Get(s.Name) is { } split)
+            {
+                row.ProxyUp = split.ProxyUp;
+                row.ProxyDown = split.ProxyDown;
+                var (pUp, pDown) = _clash.RateFor(s.Name);
+                row.ProxyUpBps = pUp;
+                row.ProxyDownBps = pDown;
+            }
             row.IsAlerting = activeAlerts.Contains(s.Name);
             RefreshRowState(row);
         }
@@ -111,8 +124,17 @@ public partial class MainWindow : Window
             _byName.Remove(name);
         }
 
-        // 图例始终显示"此刻"的速率
-        if (_chartTarget == null)
+        // 图例始终显示"此刻"的速率，并跟随全部/仅外网的切换
+        string tag = _liveProxyOnly ? "外网" : "";
+        if (_liveProxyOnly)
+        {
+            var (u, d) = _chartTarget == null
+                ? (_clash?.ProxyUpBps ?? 0, _clash?.ProxyDownBps ?? 0)
+                : (_clash?.RateFor(_chartTarget) ?? default);
+            LegendUp.Text = $" {tag}上行 {Fmt.Rate(u)}";
+            LegendDown.Text = $" {tag}下行 {Fmt.Rate(d)}";
+        }
+        else if (_chartTarget == null)
         {
             LegendUp.Text = $" 上行 {Fmt.Rate(totalUp)}";
             LegendDown.Text = $" 下行 {Fmt.Rate(totalDown)}";
@@ -126,11 +148,68 @@ public partial class MainWindow : Window
         if (Tabs.SelectedIndex == 0) UpdateLiveChart(force: false);
     }
 
+    // ================= 代理模式提示 =================
+
+    private ProxyState? _proxyState;
+    private DateTime _proxyStamp = DateTime.MinValue;
+
+    /// <summary>显示当前代理工作方式，并说明总量为何排除了代理进程。</summary>
+    private void UpdateProxyBanner(List<ProcessStat> stats)
+    {
+        // 代理模式不常变，30 秒探测一次即可
+        if (_proxyState == null || DateTime.Now - _proxyStamp > TimeSpan.FromSeconds(30))
+        {
+            _proxyState = ProxyDetector.Detect();
+            _proxyStamp = DateTime.Now;
+        }
+
+        // 当前有流量的代理进程
+        var relays = stats
+            .Where(s => _cfg.IsRelay(s.Name) && (s.DayUp > 0 || s.DayDown > 0))
+            .OrderByDescending(s => s.DayUp + s.DayDown)
+            .ToList();
+
+        var text = $"网络方式：{_proxyState.Summary}";
+
+        // 走节点（外网）/ 直连 的当日拆分——这是判断机场流量消耗的关键
+        if (_clash is { Available: true })
+        {
+            var (pu, pd, du, dd) = _clash.Totals();
+            text += $"　·　今日外网 ↑{Fmt.Bytes(pu)} ↓{Fmt.Bytes(pd)}" +
+                    $"　直连 ↑{Fmt.Bytes(du)} ↓{Fmt.Bytes(dd)}";
+        }
+        else if (_cfg.EnableClashSplit)
+        {
+            text += "　·　" + ClashSetup.Status;
+        }
+
+        if (relays.Count > 0)
+        {
+            long ru = relays.Sum(r => r.DayUp), rd = relays.Sum(r => r.DayDown);
+            text += $"　·　代理进程转发 ↑{Fmt.Bytes(ru)} ↓{Fmt.Bytes(rd)}（已从总量中排除）";
+        }
+        ProxyText.Text = text;
+        ProxyText.ToolTip = _proxyState.Detail + "\n\n" + ClashSetup.Status;
+    }
+
     // ================= 实时曲线（周期可调） =================
 
     /// <summary>当前曲线周期（分钟）。≤30 分钟走内存里的每秒采样，更长的走历史库。</summary>
     private int _livePeriodMinutes = 10;
     private DateTime _liveChartStamp = DateTime.MinValue;
+
+    /// <summary>曲线是看全部流量还是只看外网（走代理节点）。</summary>
+    private bool _liveProxyOnly;
+
+    private void LiveScope_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        // 两个按钮互斥，点谁谁生效
+        _liveProxyOnly = ReferenceEquals(sender, LiveScopeProxy);
+        LiveScopeAll.IsChecked = !_liveProxyOnly;
+        LiveScopeProxy.IsChecked = _liveProxyOnly;
+        UpdateLiveChart(force: true);
+    }
 
     private void LivePeriod_Changed(object sender, RoutedEventArgs e)
     {
@@ -147,7 +226,9 @@ public partial class MainWindow : Window
         if (_livePeriodMinutes <= 30)
         {
             // 秒级：直接用内存环形缓冲，每秒都能刷
-            var buf = _chartTarget == null ? _agg.TotalBuffer : _agg.GetBuffer(_chartTarget);
+            RingBuffer? buf = _liveProxyOnly
+                ? (_chartTarget == null ? _clash?.RateBuffer : _clash?.GetBuffer(_chartTarget))
+                : (_chartTarget == null ? _agg.TotalBuffer : _agg.GetBuffer(_chartTarget));
             if (buf == null)
             {
                 LiveChart.SetSeries([], [], [], ValueMode.Rate, ChartStyle.Area, 1);
@@ -184,7 +265,10 @@ public partial class MainWindow : Window
         var from = to.AddMinutes(-_livePeriodMinutes);
         var gran = _livePeriodMinutes <= 1440 ? Gran.Minute : Gran.Hour;
 
-        var series = HistoryQuery.Resample(HistoryQuery.Get(_agg, _chartTarget, from, to, gran), 600);
+        var raw = _liveProxyOnly
+            ? HistoryQuery.GetProxy(_clash, _chartTarget, from, to, gran)
+            : HistoryQuery.Get(_agg, _chartTarget, from, to, gran);
+        var series = HistoryQuery.Resample(raw, 600);
         var t = series.Buckets.Select(b => b.Time).ToArray();
         // 每格总字节 ÷ 每格秒数 = 该格平均速率，和秒级视图的单位保持一致
         var u = series.Buckets.Select(b => b.Up / series.BucketSeconds).ToArray();
@@ -209,8 +293,10 @@ public partial class MainWindow : Window
         row.IsBlocked = _fw.IsBlocked(row.Name);
         row.IsBlacklisted = _cfg.IsBlacklisted(row.Name);
         row.IsWhitelisted = _cfg.IsWhitelisted(row.Name);
+        row.IsRelay = _cfg.IsRelay(row.Name);
         row.Flag = row.IsBlocked ? "🚫"
                  : row.IsAlerting ? "🔥"
+                 : row.IsRelay ? "🔀"
                  : row.IsBlacklisted ? "⚠"
                  : row.IsWhitelisted ? "✅" : "";
     }
@@ -221,10 +307,15 @@ public partial class MainWindow : Window
     {
         [nameof(ProcessRow.NameDisplay)] = "进程（所属软件）",
         [nameof(ProcessRow.Flag)] = "状态",
+        [nameof(ProcessRow.PathText)] = "走向",
         [nameof(ProcessRow.UpBps)] = "上行速率",
         [nameof(ProcessRow.DownBps)] = "下行速率",
         [nameof(ProcessRow.DayUp)] = "今日上行",
         [nameof(ProcessRow.DayDown)] = "今日下行",
+        [nameof(ProcessRow.ProxyUp)] = "外网上行",
+        [nameof(ProcessRow.ProxyDown)] = "外网下行",
+        [nameof(ProcessRow.ProxyUpBps)] = "外网上行速率",
+        [nameof(ProcessRow.ProxyDownBps)] = "外网下行速率",
     };
 
     private string _sortProp = nameof(ProcessRow.UpBps);
@@ -242,6 +333,7 @@ public partial class MainWindow : Window
             _sortProp = prop;
             // 文本列默认升序，数值列默认降序（先看流量最大的）
             _sortDir = prop is nameof(ProcessRow.NameDisplay) or nameof(ProcessRow.Flag)
+                             or nameof(ProcessRow.PathText)
                 ? ListSortDirection.Ascending : ListSortDirection.Descending;
         }
         ApplySort();
@@ -446,7 +538,20 @@ public partial class MainWindow : Window
     private sealed record HistRow(
         string Name, string Display, long Up, long Down, double SharePct,
         string UpText, string DownText, string UpShare,
-        bool IsBlocked, bool IsBlacklisted, bool IsWhitelisted);
+        bool IsBlocked, bool IsBlacklisted, bool IsWhitelisted,
+        long ProxyUp, long ProxyDown, string ProxyUpText, string ProxyDownText);
+
+    /// <summary>历史图表/排行是看全部还是只看外网。</summary>
+    private bool _histProxyOnly;
+
+    private void HistScope_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        _histProxyOnly = ReferenceEquals(sender, HistScopeProxy);
+        HistScopeAll.IsChecked = !_histProxyOnly;
+        HistScopeProxy.IsChecked = _histProxyOnly;
+        RefreshHistory();
+    }
 
     private readonly ObservableCollection<HistRow> _histRows = new();
     private ListCollectionView _histView = null!;
@@ -459,6 +564,8 @@ public partial class MainWindow : Window
         [nameof(HistRow.Up)] = "区间上行",
         [nameof(HistRow.Down)] = "区间下行",
         [nameof(HistRow.SharePct)] = "占总上行",
+        [nameof(HistRow.ProxyUp)] = "外网上行",
+        [nameof(HistRow.ProxyDown)] = "外网下行",
     };
 
     private int _histRangeDays = 1;
@@ -653,8 +760,10 @@ public partial class MainWindow : Window
         }
 
         // 主图表：区间内的流量分布，Y 轴是每格的总流量
-        var series = HistoryQuery.Resample(
-            HistoryQuery.Get(_agg, _histTarget, _histFrom, _histTo, gran), 600);
+        var rawSeries = _histProxyOnly
+            ? HistoryQuery.GetProxy(_clash, _histTarget, _histFrom, _histTo, gran)
+            : HistoryQuery.Get(_agg, _histTarget, _histFrom, _histTo, gran);
+        var series = HistoryQuery.Resample(rawSeries, 600);
 
         // 天及以上用柱状（离散），小时以内用面积折线（连续）
         var style = series.BucketSeconds >= 86400 ? ChartStyle.Bars : ChartStyle.Area;
@@ -665,8 +774,9 @@ public partial class MainWindow : Window
             ValueMode.Bytes, style, series.BucketSeconds);
 
         string who = _histTarget == null ? "全部进程" : _histTarget;
+        string scope = _histProxyOnly ? "【仅外网】" : "";
         HistChartTitle.Text =
-            $"{who} · {_histFrom:M-d HH:mm} ~ {_histTo:M-d HH:mm} · 每格 {DescribeBucket(series.BucketSeconds)}{extraHint}";
+            $"{scope}{who} · {_histFrom:M-d HH:mm} ~ {_histTo:M-d HH:mm} · 每格 {DescribeBucket(series.BucketSeconds)}{extraHint}";
 
         HistTargetText.Text = _histTarget == null ? "当前：全部进程" : $"当前：{_histTarget}";
         HistClearTarget.Visibility = _histTarget == null ? Visibility.Collapsed : Visibility.Visible;
@@ -679,11 +789,15 @@ public partial class MainWindow : Window
         long sumUp = totals.Sum(p => p.Up);
         var selected = _histTarget;
 
+        var proxyTotals = HistoryQuery.ProxyTotals(_clash, _histFrom, _histTo);
+
         HistList.SelectionChanged -= HistList_SelectionChanged;
         _histRows.Clear();
         foreach (var p in totals)
         {
             var friendly = FriendlyName.Resolve(p.Name, 0, null);
+            proxyTotals.TryGetValue(p.Name, out var pa);
+            long pUp = pa?[0] ?? 0, pDown = pa?[1] ?? 0;
             _histRows.Add(new HistRow(
                 p.Name,
                 string.IsNullOrEmpty(friendly) ? p.Name : $"{p.Name}（{friendly}）",
@@ -692,7 +806,10 @@ public partial class MainWindow : Window
                 Fmt.Bytes(p.Up),
                 Fmt.Bytes(p.Down),
                 sumUp > 0 ? $"{p.Up * 100.0 / sumUp:0.#}%" : "-",
-                _fw.IsBlocked(p.Name), _cfg.IsBlacklisted(p.Name), _cfg.IsWhitelisted(p.Name)));
+                _fw.IsBlocked(p.Name), _cfg.IsBlacklisted(p.Name), _cfg.IsWhitelisted(p.Name),
+                pUp, pDown,
+                pUp > 0 ? Fmt.Bytes(pUp) : "",
+                pDown > 0 ? Fmt.Bytes(pDown) : ""));
         }
         _histView.Refresh();
         if (selected != null)

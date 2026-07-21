@@ -16,6 +16,7 @@ public partial class App : Application
     private EtwMonitor _monitor = null!;
     private AlertEngine _alerts = null!;
     private FirewallManager _firewall = null!;
+    private ClashMonitor _clash = null!;
     private WinForms.NotifyIcon _tray = null!;
     private MainWindow? _window;
     private DispatcherTimer _timer = null!;
@@ -33,11 +34,23 @@ public partial class App : Application
 
         _cfg = AppConfig.Load();
         FriendlyName.Init(_cfg);
-        _agg = new TrafficAggregator { MinuteRetentionDays = _cfg.MinuteRetentionDays };
+        _agg = new TrafficAggregator
+        {
+            MinuteRetentionDays = _cfg.MinuteRetentionDays,
+            IsRelay = _cfg.IsRelay,          // 代理进程不计入总量，避免与被转发的应用重复
+        };
         MinuteStore.Cleanup(_cfg.MinuteRetentionDays);   // 启动时清掉过期的分钟级数据
         _alerts = new AlertEngine(_cfg);
         _firewall = new FirewallManager();
         _monitor = new EtwMonitor(_agg);
+
+        // 让 Clash 报告连接所属进程（热生效 + 写入配置，重启后保持），再开始采集走节点/直连
+        if (_cfg.EnableClashSplit)
+        {
+            ClashSetup.Ensure();
+            _clash = new ClashMonitor();
+            _clash.Start();
+        }
 
         _iconIdle = MakeIcon(Color.Gray, Color.Gray);
         _iconActive = MakeIcon(Color.LimeGreen, Color.DodgerBlue);
@@ -97,6 +110,9 @@ public partial class App : Application
         var (rows, totalUp, totalDown, dayUp, dayDown) = _agg.Tick();
         _alerts.Evaluate(rows, _timer.Interval.TotalSeconds);
 
+        // 外网速率与主曲线同节奏采样，两条时间轴才能对齐
+        _clash?.SampleRates(_timer.Interval.TotalSeconds);
+
         // 托盘图标与悬浮提示
         bool active = totalUp + totalDown > 10 * 1024;   // >10KB/s 视为活跃
         _tray.Icon = DateTime.Now < _alertFlashUntil ? _iconAlert
@@ -134,7 +150,7 @@ public partial class App : Application
 
     private void ShowDetails()
     {
-        _window ??= new MainWindow(_cfg, _firewall, _agg);
+        _window ??= new MainWindow(_cfg, _firewall, _agg, _clash);
         _window.Show();
         if (_window.WindowState == WindowState.Minimized)
             _window.WindowState = WindowState.Normal;
@@ -145,6 +161,7 @@ public partial class App : Application
     {
         _timer?.Stop();
         _agg?.SaveDay();
+        _clash?.Dispose();
         _monitor?.Dispose();
         if (_tray != null)
         {

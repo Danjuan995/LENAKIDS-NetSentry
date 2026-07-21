@@ -4,9 +4,11 @@ using System.Diagnostics;
 namespace NetSentry.Core;
 
 /// <summary>某进程（按进程名聚合）在一次采样中的统计结果。</summary>
+/// <param name="LoopShare">本次采样中走本机回环（即连本地代理端口）的流量占比 0~1。</param>
 public sealed record ProcessStat(
     string Name, string? Friendly, string? Path,
-    double UpBps, double DownBps, long DayUp, long DayDown, int PidCount);
+    double UpBps, double DownBps, long DayUp, long DayDown, int PidCount,
+    double LoopShare);
 
 /// <summary>
 /// ETW 线程调用 Record 累加原始字节数；UI 定时器每秒调用 Tick 计算：
@@ -18,8 +20,10 @@ public sealed class TrafficAggregator
     {
         public long Sent;
         public long Recv;
+        public long Loop;          // 其中走本机回环的字节数（收发合计）
         public long LastSent;
         public long LastRecv;
+        public long LastLoop;
         public DateTime LastActive = DateTime.Now;
     }
 
@@ -48,7 +52,7 @@ public sealed class TrafficAggregator
     private readonly Dictionary<string, DateTime> _nameLastActive = new(StringComparer.OrdinalIgnoreCase);
 
     // 每秒复用的临时容器（Tick 只在 UI 线程调用，单线程安全），避免每秒新建
-    private readonly Dictionary<string, (long Up, long Down, int Pids)> _deltas = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (long Up, long Down, long Loop, int Pids)> _deltas = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _expiredScratch = new();
 
     public TrafficAggregator()
@@ -66,12 +70,20 @@ public sealed class TrafficAggregator
     public IReadOnlyDictionary<string, Dictionary<int, long[]>> TodayMinute => _minute;
 
     /// <summary>ETW 线程回调，必须极轻量。</summary>
-    public void Record(int pid, int sentBytes, int recvBytes)
+    /// <param name="loopback">该事件是否为本机回环通信（应用连本地代理端口）。</param>
+    public void Record(int pid, int sentBytes, int recvBytes, bool loopback = false)
     {
         var c = _pids.GetOrAdd(pid, _ => new PidCounter());
         if (sentBytes > 0) Interlocked.Add(ref c.Sent, sentBytes);
         if (recvBytes > 0) Interlocked.Add(ref c.Recv, recvBytes);
+        if (loopback) Interlocked.Add(ref c.Loop, sentBytes + recvBytes);
     }
+
+    /// <summary>
+    /// 判断某进程是否为代理/转发类（其流量是别的应用的副本）。由 App 注入配置里的名单。
+    /// 统计总量时会排除它们，避免翻倍。
+    /// </summary>
+    public Func<string, bool> IsRelay { get; set; } = _ => false;
 
     public (List<ProcessStat> Rows, double TotalUpBps, double TotalDownBps, long DayUp, long DayDown) Tick()
     {
@@ -97,10 +109,13 @@ public sealed class TrafficAggregator
         {
             long sent = Interlocked.Read(ref c.Sent);
             long recv = Interlocked.Read(ref c.Recv);
+            long loop = Interlocked.Read(ref c.Loop);
             long dUp = Math.Max(0, sent - c.LastSent);
             long dDown = Math.Max(0, recv - c.LastRecv);
+            long dLoop = Math.Max(0, loop - c.LastLoop);
             c.LastSent = sent;
             c.LastRecv = recv;
+            c.LastLoop = loop;
 
             if (dUp > 0 || dDown > 0)
             {
@@ -116,7 +131,7 @@ public sealed class TrafficAggregator
             string name = ResolveName(pid);
             _namePid[name] = pid;
             deltas.TryGetValue(name, out var v);
-            deltas[name] = (v.Up + dUp, v.Down + dDown, v.Pids + 1);
+            deltas[name] = (v.Up + dUp, v.Down + dDown, v.Loop + dLoop, v.Pids + 1);
         }
 
         // 累入当日 / 分小时 / 分钟三级统计
@@ -150,13 +165,22 @@ public sealed class TrafficAggregator
         {
             deltas.TryGetValue(name, out var v);
             double up = v.Up / dt, down = v.Down / dt;
-            totalUp += up;
-            totalDown += down;
-            dayUp += acc[0];
-            dayDown += acc[1];
+
+            // 代理/转发进程的流量是其它应用流量的副本，计入总量会翻倍，故排除
+            if (!IsRelay(name))
+            {
+                totalUp += up;
+                totalDown += down;
+                dayUp += acc[0];
+                dayDown += acc[1];
+            }
+
+            long moved = v.Up + v.Down;
+            double loopShare = moved > 0 ? Math.Min(1.0, v.Loop / (double)moved) : 0;
+
             _paths.TryGetValue(name, out var path);
             string? friendly = FriendlyName.Resolve(name, _namePid.GetValueOrDefault(name), path);
-            rows.Add(new ProcessStat(name, friendly, path, up, down, acc[0], acc[1], v.Pids));
+            rows.Add(new ProcessStat(name, friendly, path, up, down, acc[0], acc[1], v.Pids, loopShare));
 
             if (up > 0 || down > 0) _nameLastActive[name] = DateTime.Now;
             if (!_buffers.TryGetValue(name, out var buf)) _buffers[name] = buf = new RingBuffer();

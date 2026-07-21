@@ -98,6 +98,61 @@ public sealed class ProcessRow : INotifyPropertyChanged
         set { if (_isWhitelisted != value) { _isWhitelisted = value; Notify(nameof(IsWhitelisted)); } }
     }
 
+    private bool _isRelay;
+    /// <summary>代理/转发类进程：流量是其它应用的副本，不计入总量。</summary>
+    public bool IsRelay
+    {
+        get => _isRelay;
+        set { if (_isRelay != value) { _isRelay = value; Notify(nameof(IsRelay)); } }
+    }
+
+    private double _loopShare;
+    /// <summary>走本机回环（连本地代理端口）的流量占比。</summary>
+    public double LoopShare
+    {
+        get => _loopShare;
+        set { if (Math.Abs(_loopShare - value) > 0.02) { _loopShare = value; Notify(nameof(PathText)); } }
+    }
+
+    /// <summary>该进程流量的走向：经本地代理 / 直连外网。</summary>
+    public string PathText => _isRelay ? "转发" : _loopShare > 0.6 ? "经代理" : "";
+
+    private long _proxyUp;
+    /// <summary>今日走代理节点（消耗外网/机场流量）的上行。</summary>
+    public long ProxyUp
+    {
+        get => _proxyUp;
+        set { if (_proxyUp != value) { _proxyUp = value; Notify(nameof(ProxyUp)); Notify(nameof(ProxyUpText)); } }
+    }
+
+    private long _proxyDown;
+    public long ProxyDown
+    {
+        get => _proxyDown;
+        set { if (_proxyDown != value) { _proxyDown = value; Notify(nameof(ProxyDown)); Notify(nameof(ProxyDownText)); } }
+    }
+
+    public string ProxyUpText => _proxyUp > 0 ? Fmt.Bytes(_proxyUp) : "";
+    public string ProxyDownText => _proxyDown > 0 ? Fmt.Bytes(_proxyDown) : "";
+
+    private double _proxyUpBps;
+    /// <summary>当前走代理节点的上行速率。</summary>
+    public double ProxyUpBps
+    {
+        get => _proxyUpBps;
+        set { if (Math.Abs(_proxyUpBps - value) > 0.5) { _proxyUpBps = value; Notify(nameof(ProxyUpBps)); Notify(nameof(ProxyUpRateText)); } }
+    }
+
+    private double _proxyDownBps;
+    public double ProxyDownBps
+    {
+        get => _proxyDownBps;
+        set { if (Math.Abs(_proxyDownBps - value) > 0.5) { _proxyDownBps = value; Notify(nameof(ProxyDownBps)); Notify(nameof(ProxyDownRateText)); } }
+    }
+
+    public string ProxyUpRateText => _proxyUpBps > 0 ? Fmt.Rate(_proxyUpBps) : "";
+    public string ProxyDownRateText => _proxyDownBps > 0 ? Fmt.Rate(_proxyDownBps) : "";
+
     public string UpRateText => Fmt.Rate(_upBps);
     public string DownRateText => Fmt.Rate(_downBps);
     public string DayUpText => Fmt.Bytes(_dayUp);

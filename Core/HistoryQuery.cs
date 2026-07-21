@@ -18,6 +18,94 @@ public sealed record ProcTotal(string Name, long Up, long Down);
 /// </summary>
 public static class HistoryQuery
 {
+    /// <summary>
+    /// 只查"外网（走代理节点）"的流量序列。外网数据只有分钟级，
+    /// 更粗的颗粒度由分钟数据聚合而来。
+    /// </summary>
+    public static Series GetProxy(ClashMonitor? clash, string? process,
+        DateTime from, DateTime to, Gran gran)
+    {
+        // 先按分钟取出，再按需要合并成小时/天
+        var buckets = new List<Bucket>();
+        for (var d = from.Date; d <= to.Date; d = d.AddDays(1))
+        {
+            var data = clash != null && clash.IsToday(d)
+                ? clash.TodayMinute
+                : MinuteStore.Load(d, MinuteStore.ProxyPrefix);
+
+            var up = new long[1440];
+            var down = new long[1440];
+            foreach (var (name, byMinute) in data)
+            {
+                if (!Match(name, process)) continue;
+                foreach (var (m, v) in byMinute)
+                {
+                    if ((uint)m >= 1440) continue;
+                    up[m] += v[0];
+                    down[m] += v[1];
+                }
+            }
+            for (int m = 0; m < 1440; m++)
+            {
+                var t = d.AddMinutes(m);
+                if (t >= from && t < to) buckets.Add(new Bucket(t, up[m], down[m]));
+            }
+        }
+
+        var series = new Series(buckets, 60);
+        return gran switch
+        {
+            Gran.Hour => Merge(series, 60),
+            Gran.Day => Merge(series, 1440),
+            _ => series,
+        };
+    }
+
+    /// <summary>把分钟序列按固定倍数合并（60=小时，1440=天）。</summary>
+    private static Series Merge(Series s, int factor)
+    {
+        if (factor <= 1 || s.Buckets.Count == 0) return s;
+        var merged = new List<Bucket>(s.Buckets.Count / factor + 1);
+        for (int i = 0; i < s.Buckets.Count; i += factor)
+        {
+            long up = 0, down = 0;
+            int n = Math.Min(factor, s.Buckets.Count - i);
+            for (int j = 0; j < n; j++)
+            {
+                up += s.Buckets[i + j].Up;
+                down += s.Buckets[i + j].Down;
+            }
+            merged.Add(new Bucket(s.Buckets[i].Time, up, down));
+        }
+        return new Series(merged, s.BucketSeconds * factor);
+    }
+
+    /// <summary>区间内各进程的外网流量排行。</summary>
+    public static Dictionary<string, long[]> ProxyTotals(ClashMonitor? clash, DateTime from, DateTime to)
+    {
+        var totals = new Dictionary<string, long[]>(StringComparer.OrdinalIgnoreCase);
+        for (var d = from.Date; d <= to.Date; d = d.AddDays(1))
+        {
+            var data = clash != null && clash.IsToday(d)
+                ? clash.TodayMinute
+                : MinuteStore.Load(d, MinuteStore.ProxyPrefix);
+
+            foreach (var (name, byMinute) in data)
+            {
+                foreach (var (m, v) in byMinute)
+                {
+                    if ((uint)m >= 1440) continue;
+                    var t = d.AddMinutes(m);
+                    if (t < from || t >= to) continue;
+                    if (!totals.TryGetValue(name, out var acc)) totals[name] = acc = new long[2];
+                    acc[0] += v[0];
+                    acc[1] += v[1];
+                }
+            }
+        }
+        return totals;
+    }
+
     /// <summary>取 [from, to) 区间、指定颗粒度的序列；process 为 null 表示全部进程合计。</summary>
     public static Series Get(TrafficAggregator agg, string? process, DateTime from, DateTime to, Gran gran)
     {

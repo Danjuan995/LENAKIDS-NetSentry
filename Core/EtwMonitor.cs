@@ -34,15 +34,17 @@ public sealed class EtwMonitor : IDisposable
             _session = new TraceEventSession(SessionName);
             _session.EnableKernelProvider(KernelTraceEventParser.Keywords.NetworkTCPIP);
 
+            // 回环流量（应用 ↔ 本机代理端口）单独标记：系统代理模式下这才是应用的真实用量，
+            // 而代理程序对外那一份是转发副本。
             var k = _session.Source.Kernel;
-            k.TcpIpSend += d => _agg.Record(d.ProcessID, d.size, 0);
-            k.TcpIpRecv += d => _agg.Record(d.ProcessID, 0, d.size);
-            k.TcpIpSendIPV6 += d => _agg.Record(d.ProcessID, d.size, 0);
-            k.TcpIpRecvIPV6 += d => _agg.Record(d.ProcessID, 0, d.size);
-            k.UdpIpSend += d => _agg.Record(d.ProcessID, d.size, 0);
-            k.UdpIpRecv += d => _agg.Record(d.ProcessID, 0, d.size);
-            k.UdpIpSendIPV6 += d => _agg.Record(d.ProcessID, d.size, 0);
-            k.UdpIpRecvIPV6 += d => _agg.Record(d.ProcessID, 0, d.size);
+            k.TcpIpSend += d => _agg.Record(d.ProcessID, d.size, 0, Loop(d.saddr, d.daddr));
+            k.TcpIpRecv += d => _agg.Record(d.ProcessID, 0, d.size, Loop(d.saddr, d.daddr));
+            k.TcpIpSendIPV6 += d => _agg.Record(d.ProcessID, d.size, 0, Loop(d.saddr, d.daddr));
+            k.TcpIpRecvIPV6 += d => _agg.Record(d.ProcessID, 0, d.size, Loop(d.saddr, d.daddr));
+            k.UdpIpSend += d => _agg.Record(d.ProcessID, d.size, 0, Loop(d.saddr, d.daddr));
+            k.UdpIpRecv += d => _agg.Record(d.ProcessID, 0, d.size, Loop(d.saddr, d.daddr));
+            k.UdpIpSendIPV6 += d => _agg.Record(d.ProcessID, d.size, 0, Loop(d.saddr, d.daddr));
+            k.UdpIpRecvIPV6 += d => _agg.Record(d.ProcessID, 0, d.size, Loop(d.saddr, d.daddr));
 
             _session.Source.Process();   // 阻塞直到 Dispose
         }
@@ -50,6 +52,17 @@ public sealed class EtwMonitor : IDisposable
         {
             FatalError = ex;
         }
+    }
+
+    /// <summary>两端只要有一端是回环地址，就是本机内部通信（典型是应用连本地代理端口）。</summary>
+    private static bool Loop(System.Net.IPAddress? src, System.Net.IPAddress? dst)
+    {
+        try
+        {
+            return (src != null && System.Net.IPAddress.IsLoopback(src))
+                || (dst != null && System.Net.IPAddress.IsLoopback(dst));
+        }
+        catch { return false; }
     }
 
     public void Dispose()

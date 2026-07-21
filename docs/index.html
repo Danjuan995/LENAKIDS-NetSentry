@@ -365,6 +365,10 @@
         <p>按时间段查流量。可选最近 N 天或自定义起止日期，颗粒度支持按分钟 / 小时 / 天。</p>
       </div>
       <div class="panel">
+        <h3>外网流量 <em>计费</em></h3>
+        <p>用了 Clash 的话，可区分「走代理节点」与「直连」，只看真正消耗机场流量的那部分。</p>
+      </div>
+      <div class="panel">
         <h3>管控名单 <em>处置</em></h3>
         <p>集中管理三份名单：已禁网、黑名单（重点盯防）、白名单（正常业务，不再提醒）。</p>
       </div>
@@ -446,6 +450,35 @@
 
   <section>
     <div class="col">
+      <div class="eyebrow">外网流量 · 配合 Clash</div>
+      <h2>看清哪些软件真正消耗了机场流量</h2>
+      <p class="lede">开了代理之后，所有软件的流量都要经过代理程序转发，会带来两个麻烦，
+        本工具都替你处理好了：</p>
+      <ul class="bul">
+        <li><strong>不再重复计算</strong>：应用自己算一次、代理程序转发时又算一次，
+          总量会接近翻倍。程序会自动识别代理进程（已内置 Clash / mihomo / v2ray 等），
+          把它的转发量从总计中排除，列表里仍单独显示并标记为「转发」。</li>
+        <li><strong>分清计费与不计费</strong>：程序会按软件拆出
+          <strong>「走代理节点（外网）」</strong>和<strong>「直连」</strong>两部分——
+          前者才消耗机场流量。列表里有外网的累计量和实时速率，
+          点表头排序就能看出谁在猛吃流量。</li>
+        <li><strong>图表可只看外网</strong>：实时监控和历史统计的图表右上角都有
+          <strong>「全部 / 仅外网」</strong>切换，配合周期和颗粒度，
+          可以看出外网流量集中在哪个时间段。</li>
+      </ul>
+      <div class="note">
+        <strong>无需任何设置。</strong>程序启动时会自动完成对接（包括让 Clash 汇报连接归属），
+        系统代理和 TUN 虚拟网卡两种模式都支持。没装 Clash 的电脑会自动跳过，不影响其它功能。
+      </div>
+      <p class="lede" style="margin-top:12px;font-size:14px;color:var(--muted)">
+        小提示：刚打开时外网数据可能只有少数几个软件有，因为已经建立的旧连接不会被追溯，
+        等几分钟连接自然更新后就会陆续补齐。
+      </p>
+    </div>
+  </section>
+
+  <section>
+    <div class="col">
       <div class="eyebrow">自动提醒规则</div>
       <h2>满足以下任一条件就会弹出提醒</h2>
       <div class="tbl-scroll">
@@ -516,7 +549,8 @@
       <ul class="bul">
         <li><code>config.json</code> — 提醒阈值、黑白名单等设置</li>
         <li><code>alerts.log</code> — 历史提醒记录</li>
-        <li><code>history\</code> — 流量历史，分钟级数据默认保留一年，占用约 50 MB，过期自动清理</li>
+        <li><code>history\</code> — 流量历史（含外网流量明细），分钟级数据默认保留一年，
+          占用约 50 MB，过期自动清理</li>
       </ul>
     </div>
   </section>
@@ -545,6 +579,13 @@
           <summary>有些进程名后面没有软件备注？</summary>
           <div class="a"><p>程序会自动识别绝大多数常见软件。少数受系统保护的进程读不到信息，
             会只显示进程名，这是正常现象，不影响流量统计。</p></div>
+        </details>
+        <details>
+          <summary>「外网上行 / 外网下行」是空的？</summary>
+          <div class="a"><p>三种可能：一是这台电脑没装 Clash，那就没有"走代理"这一说；
+            二是刚打开不久，已建立的旧连接不会被追溯，等几分钟即可；
+            三是该软件的流量确实全部走的直连，本来就不消耗机场流量。
+            界面顶部会显示当前的网络方式，可以据此判断。</p></div>
         </details>
         <details>
           <summary>关掉窗口是不是就停止监控了？</summary>

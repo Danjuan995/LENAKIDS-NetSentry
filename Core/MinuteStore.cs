@@ -15,14 +15,18 @@ public static class MinuteStore
 
     private static string HistoryDir => Path.Combine(AppConfig.DataDir, "history");
 
-    private static string PathFor(DateTime date) =>
-        Path.Combine(HistoryDir, $"min-{date:yyyy-MM-dd}.bin");
+    /// <summary>全部流量用 "min"，只走代理节点（外网）的那部分用 "proxymin"。</summary>
+    public const string AllPrefix = "min";
+    public const string ProxyPrefix = "proxymin";
+
+    private static string PathFor(DateTime date, string prefix = AllPrefix) =>
+        Path.Combine(HistoryDir, $"{prefix}-{date:yyyy-MM-dd}.bin");
 
     /// <summary>进程名 -> (分钟索引 -> [上行, 下行])</summary>
-    public static Dictionary<string, Dictionary<int, long[]>> Load(DateTime date)
+    public static Dictionary<string, Dictionary<int, long[]>> Load(DateTime date, string prefix = AllPrefix)
     {
         var result = new Dictionary<string, Dictionary<int, long[]>>(StringComparer.OrdinalIgnoreCase);
-        var file = PathFor(date);
+        var file = PathFor(date, prefix);
         try
         {
             if (!File.Exists(file)) return result;
@@ -55,7 +59,8 @@ public static class MinuteStore
         return result;
     }
 
-    public static void Save(DateTime date, Dictionary<string, Dictionary<int, long[]>> data)
+    public static void Save(DateTime date, Dictionary<string, Dictionary<int, long[]>> data,
+        string prefix = AllPrefix)
     {
         try
         {
@@ -63,7 +68,7 @@ public static class MinuteStore
             var names = data.Keys.ToList();
 
             // 先写临时文件再替换，避免写一半崩溃损坏历史
-            var file = PathFor(date);
+            var file = PathFor(date, prefix);
             var tmp = file + ".tmp";
             using (var fs = File.Create(tmp))
             using (var bw = new BinaryWriter(fs))
@@ -98,13 +103,16 @@ public static class MinuteStore
         {
             if (!Directory.Exists(HistoryDir)) return 0;
             var cutoff = DateTime.Today.AddDays(-Math.Max(1, retentionDays));
-            foreach (var f in Directory.GetFiles(HistoryDir, "min-????-??-??.bin"))
+            foreach (var prefix in new[] { AllPrefix, ProxyPrefix })
             {
-                var stamp = Path.GetFileNameWithoutExtension(f)[4..];
-                if (DateTime.TryParse(stamp, out var d) && d < cutoff)
+                foreach (var f in Directory.GetFiles(HistoryDir, $"{prefix}-????-??-??.bin"))
                 {
-                    File.Delete(f);
-                    deleted++;
+                    var stamp = Path.GetFileNameWithoutExtension(f)[(prefix.Length + 1)..];
+                    if (DateTime.TryParse(stamp, out var d) && d < cutoff)
+                    {
+                        File.Delete(f);
+                        deleted++;
+                    }
                 }
             }
         }
