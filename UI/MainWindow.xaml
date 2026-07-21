@@ -1,0 +1,325 @@
+<Window x:Class="NetSentry.UI.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="clr-namespace:NetSentry.UI"
+        Title="LENAKIDS-NetSentry"
+        Icon="/app.ico"
+        Height="640" Width="920"
+        Background="{StaticResource PageBrush}"
+        WindowStartupLocation="CenterScreen">
+    <TabControl x:Name="Tabs" Margin="8" SelectionChanged="Tabs_SelectionChanged">
+
+        <!-- ================= 实时监控 ================= -->
+        <TabItem Header="实时监控">
+            <DockPanel Margin="0,8,0,0">
+                <Border DockPanel.Dock="Top" Background="{StaticResource SurfaceBrush}"
+                        BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1"
+                        CornerRadius="6" Padding="10" Margin="0,0,0,8">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="2,0,2,6">
+                            <TextBlock x:Name="ChartTitle" Text="全部进程" FontSize="14" FontWeight="SemiBold"
+                                       Foreground="{StaticResource InkBrush}" VerticalAlignment="Center" />
+                            <Button x:Name="BackToTotalBtn" Content="返回总览" Margin="10,0,0,0" Padding="8,2"
+                                    Visibility="Collapsed" Click="BackToTotal_Click" />
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Rectangle Width="10" Height="10" Fill="{StaticResource UpBrush}" RadiusX="2" RadiusY="2" VerticalAlignment="Center" />
+                                <TextBlock x:Name="LegendUp" Text=" 上行 0 B/s" Foreground="{StaticResource SecondaryBrush}" Margin="4,0,14,0" VerticalAlignment="Center" />
+                                <Rectangle Width="10" Height="10" Fill="{StaticResource AccentBrush}" RadiusX="2" RadiusY="2" VerticalAlignment="Center" />
+                                <TextBlock x:Name="LegendDown" Text=" 下行 0 B/s" Foreground="{StaticResource SecondaryBrush}" Margin="4,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </DockPanel>
+
+                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="2,0,2,8">
+                            <TextBlock Text="周期：" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                       VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <RadioButton x:Name="P10m" GroupName="LivePeriod" Content="10分钟" IsChecked="True" Tag="10" Checked="LivePeriod_Changed" />
+                            <RadioButton x:Name="P30m" GroupName="LivePeriod" Content="30分钟" Tag="30" Checked="LivePeriod_Changed" />
+                            <RadioButton x:Name="P1h"  GroupName="LivePeriod" Content="1小时"  Tag="60" Checked="LivePeriod_Changed" />
+                            <RadioButton x:Name="P6h"  GroupName="LivePeriod" Content="6小时"  Tag="360" Checked="LivePeriod_Changed" />
+                            <RadioButton x:Name="P24h" GroupName="LivePeriod" Content="24小时" Tag="1440" Checked="LivePeriod_Changed" />
+                            <RadioButton x:Name="P7d"  GroupName="LivePeriod" Content="7天"    Tag="10080" Checked="LivePeriod_Changed" />
+                            <TextBlock x:Name="LiveChartHint" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                       VerticalAlignment="Center" Margin="8,0,0,0" Text="每格 1 秒" />
+                        </StackPanel>
+
+                        <ui:LineAreaChart x:Name="LiveChart" Height="170" />
+                    </DockPanel>
+                </Border>
+
+                <TextBlock DockPanel.Dock="Top" x:Name="TotalText" Margin="2,0,2,6"
+                           Foreground="{StaticResource MutedBrush}" FontSize="12" Text="等待数据…" />
+                <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="2,8,2,0">
+                    <TextBlock Text="筛选：" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                               VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <ToggleButton x:Name="FilterBlocked" Content="🚫 已禁网" Margin="0,0,6,0" Click="Filter_Changed" />
+                    <ToggleButton x:Name="FilterAlerting" Content="🔥 预警中" Margin="0,0,6,0" Click="Filter_Changed" />
+                    <ToggleButton x:Name="FilterBlack" Content="⚠ 黑名单" Margin="0,0,6,0" Click="Filter_Changed" />
+                    <ToggleButton x:Name="FilterWhite" Content="✅ 白名单" Margin="0,0,6,0" Click="Filter_Changed" />
+                    <TextBlock x:Name="FilterHint" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                               VerticalAlignment="Center" Margin="6,0,0,0"
+                               Text="（不选=显示全部）   单击表头排序，拖表头分隔线调列宽" />
+                </StackPanel>
+
+                <ListView x:Name="List" SelectionChanged="List_SelectionChanged"
+                          GridViewColumnHeader.Click="ListHeader_Click">
+                    <ListView.ContextMenu>
+                        <ContextMenu x:Name="RowMenu" Opened="RowMenu_Opened">
+                            <MenuItem x:Name="MenuBlock" Header="🚫 禁止联网" Click="MenuBlock_Click" />
+                            <MenuItem x:Name="MenuUnblock" Header="✅ 解除禁网" Click="MenuUnblock_Click" />
+                            <Separator />
+                            <MenuItem x:Name="MenuAddBlack" Header="⚠ 加入黑名单（重点盯防）" Click="MenuAddBlack_Click" />
+                            <MenuItem x:Name="MenuRemoveBlack" Header="移出黑名单" Click="MenuRemoveBlack_Click" />
+                            <MenuItem x:Name="MenuAddWhite" Header="✅ 加入白名单（不再预警）" Click="MenuAddWhite_Click" />
+                            <MenuItem x:Name="MenuRemoveWhite" Header="移出白名单" Click="MenuRemoveWhite_Click" />
+                            <Separator />
+                            <MenuItem x:Name="MenuOpenDir" Header="📂 打开文件位置" Click="MenuOpenDir_Click" />
+                            <MenuItem x:Name="MenuKill" Header="⛔ 结束进程" Click="MenuKill_Click" />
+                        </ContextMenu>
+                    </ListView.ContextMenu>
+                    <ListView.View>
+                        <GridView>
+                            <GridViewColumn Width="290">
+                                <GridViewColumn.Header>
+                                    <GridViewColumnHeader Content="进程（所属软件）" Tag="NameDisplay" />
+                                </GridViewColumn.Header>
+                                <GridViewColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" ToolTip="{Binding Path}">
+                                            <Image Source="{Binding Icon}" Width="16" Height="16" Margin="0,0,6,0" />
+                                            <TextBlock Text="{Binding NameDisplay}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </GridViewColumn.CellTemplate>
+                            </GridViewColumn>
+                            <GridViewColumn Width="70" DisplayMemberBinding="{Binding Flag}">
+                                <GridViewColumn.Header>
+                                    <GridViewColumnHeader Content="状态" Tag="Flag" />
+                                </GridViewColumn.Header>
+                            </GridViewColumn>
+                            <GridViewColumn Width="110" DisplayMemberBinding="{Binding UpRateText}">
+                                <GridViewColumn.Header>
+                                    <GridViewColumnHeader Content="上行速率" Tag="UpBps" />
+                                </GridViewColumn.Header>
+                            </GridViewColumn>
+                            <GridViewColumn Width="110" DisplayMemberBinding="{Binding DownRateText}">
+                                <GridViewColumn.Header>
+                                    <GridViewColumnHeader Content="下行速率" Tag="DownBps" />
+                                </GridViewColumn.Header>
+                            </GridViewColumn>
+                            <GridViewColumn Width="110" DisplayMemberBinding="{Binding DayUpText}">
+                                <GridViewColumn.Header>
+                                    <GridViewColumnHeader Content="今日上行" Tag="DayUp" />
+                                </GridViewColumn.Header>
+                            </GridViewColumn>
+                            <GridViewColumn Width="110" DisplayMemberBinding="{Binding DayDownText}">
+                                <GridViewColumn.Header>
+                                    <GridViewColumnHeader Content="今日下行" Tag="DayDown" />
+                                </GridViewColumn.Header>
+                            </GridViewColumn>
+                        </GridView>
+                    </ListView.View>
+                </ListView>
+            </DockPanel>
+        </TabItem>
+
+        <!-- ================= 历史统计 ================= -->
+        <TabItem Header="历史统计">
+            <DockPanel Margin="0,8,0,0">
+                <!-- 时间范围 / 颗粒度 工具栏 -->
+                <Border DockPanel.Dock="Top" Background="{StaticResource SurfaceBrush}"
+                        BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1"
+                        CornerRadius="6" Padding="10,8" Margin="0,0,0,8">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                            <TextBlock Text="范围：" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                       VerticalAlignment="Center" Margin="0,0,6,0" Width="42" />
+                            <RadioButton x:Name="R1d"  GroupName="HistRange" Content="今天"     IsChecked="True" Tag="1" Checked="HistRange_Changed" />
+                            <RadioButton x:Name="R2d"  GroupName="HistRange" Content="最近2天"  Tag="2" Checked="HistRange_Changed" />
+                            <RadioButton x:Name="R7d"  GroupName="HistRange" Content="最近7天"  Tag="7" Checked="HistRange_Changed" />
+                            <RadioButton x:Name="R30d" GroupName="HistRange" Content="最近30天" Tag="30" Checked="HistRange_Changed" />
+                            <RadioButton x:Name="R90d" GroupName="HistRange" Content="最近90天" Tag="90" Checked="HistRange_Changed" />
+
+                            <Border Width="1" Background="{StaticResource BorderBrush2}" Margin="8,2,10,2" />
+                            <TextBlock Text="自定义：" FontSize="11" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
+                            <TextBox x:Name="DateFrom" Width="92" Padding="6,3" Margin="4,0,0,0"
+                                     Background="{StaticResource PageBrush}" Foreground="{StaticResource InkBrush}"
+                                     BorderBrush="{StaticResource BorderBrush2}" CaretBrush="{StaticResource InkBrush}"
+                                     KeyDown="DateBox_KeyDown" ToolTip="起始日期，如 2026-07-01 或 7-1" />
+                            <Button Content="📅" Padding="6,2" Margin="2,0,0,0" Click="PickFrom_Click" ToolTip="日历选择起始日期" />
+                            <TextBlock Text="~" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="5,0" />
+                            <TextBox x:Name="DateTo" Width="92" Padding="6,3"
+                                     Background="{StaticResource PageBrush}" Foreground="{StaticResource InkBrush}"
+                                     BorderBrush="{StaticResource BorderBrush2}" CaretBrush="{StaticResource InkBrush}"
+                                     KeyDown="DateBox_KeyDown" ToolTip="结束日期（含当天），如 2026-07-15 或 7-15" />
+                            <Button Content="📅" Padding="6,2" Margin="2,0,0,0" Click="PickTo_Click" ToolTip="日历选择结束日期" />
+                            <Button Content="查询" Margin="6,0,0,0" Padding="10,3" Click="DateQuery_Click" />
+
+                            <Popup x:Name="CalPopup" StaysOpen="False" AllowsTransparency="True"
+                                   Placement="Bottom" PlacementTarget="{Binding ElementName=DateFrom}">
+                                <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource AccentBrush}"
+                                        BorderThickness="1" CornerRadius="4" Padding="2" Margin="0,4,0,0">
+                                    <Calendar x:Name="CalPicker" SelectedDatesChanged="Cal_SelectedDatesChanged" />
+                                </Border>
+                            </Popup>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="颗粒度：" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                       VerticalAlignment="Center" Margin="0,0,6,0" Width="42" />
+                            <RadioButton x:Name="GMin"  GroupName="HistGran" Content="按分钟" Tag="Minute" Checked="HistGran_Changed" />
+                            <RadioButton x:Name="GHour" GroupName="HistGran" Content="按小时" IsChecked="True" Tag="Hour" Checked="HistGran_Changed" />
+                            <RadioButton x:Name="GDay"  GroupName="HistGran" Content="按天"   Tag="Day" Checked="HistGran_Changed" />
+                            <Border Width="1" Background="{StaticResource BorderBrush2}" Margin="8,2,10,2" />
+                            <TextBlock x:Name="HistTargetText" Text="当前：全部进程" FontSize="11"
+                                       Foreground="{StaticResource SecondaryBrush}" VerticalAlignment="Center" />
+                            <Button x:Name="HistClearTarget" Content="看全部" Margin="8,0,0,0" Padding="8,2"
+                                    Visibility="Collapsed" Click="HistClearTarget_Click" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- 主图表 -->
+                <Border DockPanel.Dock="Top" Background="{StaticResource SurfaceBrush}"
+                        BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1"
+                        CornerRadius="6" Padding="10" Margin="0,0,0,8">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="2,0,2,6">
+                            <TextBlock x:Name="HistChartTitle" Text="流量趋势" FontWeight="SemiBold"
+                                       Foreground="{StaticResource InkBrush}" VerticalAlignment="Center" />
+                            <TextBlock x:Name="HistChartHint" HorizontalAlignment="Right" FontSize="11"
+                                       Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"
+                                       Text="橙=上行  蓝=下行   单击图表可下钻到更细粒度" />
+                        </DockPanel>
+                        <ui:LineAreaChart x:Name="HistChart" Height="190" />
+                    </DockPanel>
+                </Border>
+
+                <!-- 进程排行的筛选条 -->
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="2,0,2,6">
+                    <TextBlock Text="筛选：" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                               VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <ToggleButton x:Name="HFilterBlocked" Content="🚫 已禁网" Margin="0,0,6,0" Click="HistFilter_Changed" />
+                    <ToggleButton x:Name="HFilterBlack" Content="⚠ 黑名单" Margin="0,0,6,0" Click="HistFilter_Changed" />
+                    <ToggleButton x:Name="HFilterWhite" Content="✅ 白名单" Margin="0,0,6,0" Click="HistFilter_Changed" />
+                    <TextBlock x:Name="HistFilterHint" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                               VerticalAlignment="Center" Margin="6,0,0,0"
+                               Text="（不选=显示全部）   单击表头排序，单击某行只看该软件历史" />
+                </StackPanel>
+
+                <!-- 该区间的进程排行：单击某行即可只看这个软件 -->
+                <ListView x:Name="HistList" SelectionChanged="HistList_SelectionChanged"
+                          GridViewColumnHeader.Click="HistHeader_Click">
+                    <ListView.View>
+                        <GridView>
+                            <GridViewColumn Width="300" DisplayMemberBinding="{Binding Display}">
+                                <GridViewColumn.Header>
+                                    <GridViewColumnHeader Content="进程（所属软件）" Tag="Display" />
+                                </GridViewColumn.Header>
+                            </GridViewColumn>
+                            <GridViewColumn Width="130" DisplayMemberBinding="{Binding UpText}">
+                                <GridViewColumn.Header>
+                                    <GridViewColumnHeader Content="区间上行" Tag="Up" />
+                                </GridViewColumn.Header>
+                            </GridViewColumn>
+                            <GridViewColumn Width="130" DisplayMemberBinding="{Binding DownText}">
+                                <GridViewColumn.Header>
+                                    <GridViewColumnHeader Content="区间下行" Tag="Down" />
+                                </GridViewColumn.Header>
+                            </GridViewColumn>
+                            <GridViewColumn Width="100" DisplayMemberBinding="{Binding UpShare}">
+                                <GridViewColumn.Header>
+                                    <GridViewColumnHeader Content="占总上行" Tag="SharePct" />
+                                </GridViewColumn.Header>
+                            </GridViewColumn>
+                        </GridView>
+                    </ListView.View>
+                </ListView>
+            </DockPanel>
+        </TabItem>
+
+        <!-- ================= 管控名单 ================= -->
+        <TabItem Header="管控名单">
+            <Grid Margin="0,8,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="10" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="10" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- 已禁网名单 -->
+                <Border Grid.Column="0" Background="{StaticResource SurfaceBrush}"
+                        BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" CornerRadius="6" Padding="12">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="🚫 已禁止联网" FontSize="14" FontWeight="SemiBold"
+                                   Foreground="{StaticResource InkBrush}" Margin="0,0,0,4" />
+                        <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                   Margin="0,0,0,8"
+                                   Text="通过 Windows 防火墙封禁的程序，重启电脑仍生效。在实时监控页右键进程可加入这里。" />
+                        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">
+                            <Button Content="解除选中" Click="UnblockSelected_Click" Margin="0,0,8,0" />
+                            <Button Content="全部解除" Click="UnblockAll_Click" />
+                        </StackPanel>
+                        <ListBox x:Name="BlockedList" />
+                    </DockPanel>
+                </Border>
+
+                <!-- 黑名单（预警点名） -->
+                <Border Grid.Column="2" Background="{StaticResource SurfaceBrush}"
+                        BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" CornerRadius="6" Padding="12">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="⚠ 黑名单（重点盯防）" FontSize="14" FontWeight="SemiBold"
+                                   Foreground="{StaticResource InkBrush}" Margin="0,0,0,4" />
+                        <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                   Margin="0,0,0,8"
+                                   Text="名单里的程序一旦上行流量偏高就会立刻弹窗点名（不封禁）。已内置腾讯视频/爱奇艺/迅雷等。" />
+                        <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                            <Button DockPanel.Dock="Right" Content="添加" Width="60" Margin="8,0,0,0" Click="AddBlacklist_Click" />
+                            <TextBox x:Name="BlacklistInput" Background="{StaticResource PageBrush}"
+                                     Foreground="{StaticResource InkBrush}" BorderBrush="{StaticResource BorderBrush2}"
+                                     CaretBrush="{StaticResource InkBrush}" Padding="6,4"
+                                     ToolTip="输入进程名，如 QQLive（可不带 .exe）" />
+                        </DockPanel>
+                        <Button DockPanel.Dock="Bottom" Content="移除选中" HorizontalAlignment="Left"
+                                Margin="0,8,0,0" Click="RemoveBlacklist_Click" />
+                        <ListBox x:Name="BlacklistBox" />
+                    </DockPanel>
+                </Border>
+
+                <!-- 白名单（豁免预警） -->
+                <Border Grid.Column="4" Background="{StaticResource SurfaceBrush}"
+                        BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1" CornerRadius="6" Padding="12">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="✅ 白名单（正常业务）" FontSize="14" FontWeight="SemiBold"
+                                   Foreground="{StaticResource InkBrush}" Margin="0,0,0,4" />
+                        <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                   Margin="0,0,0,8"
+                                   Text="名单里的程序完全不再预警。确认是正常业务（如自家 PCDN 程序）但被误报时，加到这里即可。" />
+                        <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                            <Button DockPanel.Dock="Right" Content="添加" Width="60" Margin="8,0,0,0" Click="AddWhitelist_Click" />
+                            <TextBox x:Name="WhitelistInput" Background="{StaticResource PageBrush}"
+                                     Foreground="{StaticResource InkBrush}" BorderBrush="{StaticResource BorderBrush2}"
+                                     CaretBrush="{StaticResource InkBrush}" Padding="6,4"
+                                     ToolTip="输入进程名，如 MyPcdnApp（可不带 .exe）" />
+                        </DockPanel>
+                        <Button DockPanel.Dock="Bottom" Content="移除选中" HorizontalAlignment="Left"
+                                Margin="0,8,0,0" Click="RemoveWhitelist_Click" />
+                        <ListBox x:Name="WhitelistBox" />
+                    </DockPanel>
+                </Border>
+            </Grid>
+        </TabItem>
+
+        <!-- ================= 预警记录 ================= -->
+        <TabItem Header="预警记录">
+            <DockPanel Margin="0,8,0,0">
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                    <Button Content="刷新" Click="AlertRefresh_Click" Margin="0,0,8,0" />
+                    <Button Content="打开日志文件" Click="AlertOpen_Click" Margin="0,0,8,0" />
+                    <Button Content="清空记录" Click="AlertClear_Click" />
+                </StackPanel>
+                <ListBox x:Name="AlertList" FontFamily="Consolas" FontSize="12" />
+            </DockPanel>
+        </TabItem>
+    </TabControl>
+</Window>

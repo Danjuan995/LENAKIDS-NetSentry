@@ -1,0 +1,561 @@
+<title>LENAKIDS-NetSentry 使用说明</title>
+
+<style>
+  :root {
+    color-scheme: light;
+    --ground:   #f7f6f3;
+    --panel:    #ffffff;
+    --panel-2:  #f1efe9;
+    --line:     #e2e0d9;
+    --line-2:   #d3d0c6;
+    --ink:      #17171a;
+    --ink-2:    #45443e;
+    --muted:    #6b6a63;
+    --up:       #c24a1c;
+    --down:     #2f6fc4;
+    --good:     #0f7a34;
+    --warn:     #9a6a00;
+    --mono: "Cascadia Mono", Consolas, "SFMono-Regular", ui-monospace, Menlo, monospace;
+    --sans: "Segoe UI", -apple-system, BlinkMacSystemFont, "Microsoft YaHei",
+            "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", sans-serif;
+    --maxw: 74ch;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) {
+      color-scheme: dark;
+      --ground:  #0d0d0d;
+      --panel:   #1a1a19;
+      --panel-2: #232322;
+      --line:    #2c2c2a;
+      --line-2:  #383835;
+      --ink:     #f2f1ec;
+      --ink-2:   #c3c2b7;
+      --muted:   #898781;
+      --up:      #d95926;
+      --down:    #3987e5;
+      --good:    #35b45c;
+      --warn:    #d9a520;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --ground:  #0d0d0d;
+    --panel:   #1a1a19;
+    --panel-2: #232322;
+    --line:    #2c2c2a;
+    --line-2:  #383835;
+    --ink:     #f2f1ec;
+    --ink-2:   #c3c2b7;
+    --muted:   #898781;
+    --up:      #d95926;
+    --down:    #3987e5;
+    --good:    #35b45c;
+    --warn:    #d9a520;
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --ground:   #f7f6f3;
+    --panel:    #ffffff;
+    --panel-2:  #f1efe9;
+    --line:     #e2e0d9;
+    --line-2:   #d3d0c6;
+    --ink:      #17171a;
+    --ink-2:    #45443e;
+    --muted:    #6b6a63;
+    --up:       #c24a1c;
+    --down:     #2f6fc4;
+    --good:     #0f7a34;
+    --warn:     #9a6a00;
+  }
+
+  body {
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 40px 24px 80px; }
+  .col { max-width: var(--maxw); }
+
+  /* ---------- header ---------- */
+  .head { display: flex; gap: 18px; align-items: flex-start; padding-bottom: 28px;
+          border-bottom: 1px solid var(--line); }
+  .mark { flex: none; width: 52px; height: 52px; }
+  .head h1 { font-size: 27px; line-height: 1.25; font-weight: 650; letter-spacing: -0.01em;
+             text-wrap: balance; margin-bottom: 4px; }
+  .head p { color: var(--ink-2); font-size: 15px; max-width: 62ch; }
+  .meta { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .tag { font-family: var(--mono); font-size: 11.5px; letter-spacing: .02em;
+         color: var(--muted); border: 1px solid var(--line);
+         border-radius: 4px; padding: 2px 7px; background: var(--panel); }
+
+  /* ---------- sections ---------- */
+  section { padding-top: 44px; }
+  .eyebrow { font-family: var(--mono); font-size: 11.5px; letter-spacing: .10em;
+             text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+  h2 { font-size: 20px; font-weight: 650; letter-spacing: -0.005em; margin-bottom: 12px;
+       text-wrap: balance; }
+  h3 { font-size: 15.5px; font-weight: 640; margin-bottom: 6px; }
+  p { margin-bottom: 12px; }
+  .lede { color: var(--ink-2); }
+  strong { font-weight: 640; }
+  code { font-family: var(--mono); font-size: .875em; background: var(--panel-2);
+         border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px;
+         color: var(--ink); overflow-wrap: anywhere; }
+
+  ul, ol { margin: 0 0 12px; padding-left: 0; list-style: none; }
+  ul.bul li { position: relative; padding-left: 18px; margin-bottom: 7px; }
+  ul.bul li::before { content: ""; position: absolute; left: 3px; top: .68em;
+                      width: 5px; height: 5px; border-radius: 50%; background: var(--line-2); }
+
+  /* ---------- numbered steps (order is real) ---------- */
+  ol.steps { counter-reset: s; display: flex; flex-direction: column; gap: 16px; margin-top: 4px; }
+  ol.steps > li { counter-increment: s; display: grid; grid-template-columns: 30px 1fr; gap: 14px; }
+  ol.steps > li::before {
+    content: counter(s); font-family: var(--mono); font-size: 12px; font-weight: 600;
+    color: var(--down); border: 1px solid var(--line-2); border-radius: 5px;
+    height: 26px; display: grid; place-items: center; background: var(--panel);
+  }
+
+  /* ---------- panels ---------- */
+  .panel { background: var(--panel); border: 1px solid var(--line);
+           border-radius: 8px; padding: 18px; }
+  .note { background: var(--panel); border: 1px solid var(--line);
+          border-left: 3px solid var(--warn); border-radius: 6px;
+          padding: 12px 15px; font-size: 14.5px; color: var(--ink-2); }
+  .note strong { color: var(--ink); }
+
+  /* ---------- app mockup ---------- */
+  .shot { margin-top: 18px; border: 1px solid var(--line-2); border-radius: 9px;
+          overflow: hidden; background: var(--panel); }
+  .shot-bar { display: flex; align-items: center; gap: 8px; padding: 9px 12px;
+              background: var(--panel-2); border-bottom: 1px solid var(--line); }
+  .shot-bar .t { font-size: 12.5px; color: var(--ink-2); font-weight: 600; }
+  .dots { display: flex; gap: 5px; margin-left: auto; }
+  .dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--line-2); }
+  .shot-tabs { display: flex; gap: 2px; padding: 0 10px; border-bottom: 1px solid var(--line);
+               overflow-x: auto; }
+  .shot-tabs span { font-size: 13px; padding: 9px 13px; color: var(--muted);
+                    border-bottom: 2px solid transparent; white-space: nowrap; }
+  .shot-tabs span.on { color: var(--ink); border-bottom-color: var(--down); font-weight: 600; }
+  .shot-body { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+  .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; font-size: 12.5px;
+            color: var(--ink-2); }
+  .legend b { font-weight: 600; color: var(--ink); font-size: 13px; margin-right: auto; }
+  .sw { display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono);
+        font-size: 12px; font-variant-numeric: tabular-nums; }
+  .sw i { width: 9px; height: 9px; border-radius: 2px; }
+  .periods { display: flex; flex-wrap: wrap; gap: 5px; }
+  .periods span { font-size: 11.5px; padding: 3px 9px; border: 1px solid var(--line);
+                  border-radius: 4px; color: var(--muted); background: var(--panel-2); }
+  .periods span.on { color: var(--ink); border-color: var(--down);
+                     background: color-mix(in srgb, var(--down) 16%, transparent); }
+  .chart { border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); }
+  .chart svg { display: block; width: 100%; height: auto; }
+
+  .tbl-scroll { overflow-x: auto; }
+  table.proc { width: 100%; min-width: 520px; border-collapse: collapse; font-size: 13px; }
+  table.proc th { text-align: left; font-weight: 600; font-size: 11.5px; color: var(--muted);
+                  padding: 7px 9px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  table.proc td { padding: 7px 9px; border-bottom: 1px solid var(--line); color: var(--ink-2); }
+  table.proc tr:last-child td { border-bottom: none; }
+  table.proc .num { font-family: var(--mono); font-variant-numeric: tabular-nums;
+                    white-space: nowrap; }
+  .up { color: var(--up); }
+  .down { color: var(--down); }
+  .chip { font-size: 11px; border-radius: 20px; padding: 1px 8px; border: 1px solid var(--line-2);
+          color: var(--muted); white-space: nowrap; }
+  .chip.b { color: var(--up); border-color: color-mix(in srgb, var(--up) 45%, transparent); }
+  .chip.w { color: var(--good); border-color: color-mix(in srgb, var(--good) 45%, transparent); }
+
+  /* ---------- tab explainer ---------- */
+  .tabgrid { display: grid; gap: 12px; margin-top: 16px;
+             grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+  .tabgrid .panel { padding: 15px 16px; }
+  .tabgrid h3 { display: flex; align-items: baseline; gap: 8px; }
+  .tabgrid h3 em { font-family: var(--mono); font-style: normal; font-size: 11px;
+                   color: var(--muted); letter-spacing: .04em; }
+  .tabgrid p { font-size: 14px; color: var(--ink-2); margin: 0; }
+
+  /* ---------- memory ---------- */
+  .mem { display: flex; flex-direction: column; gap: 16px; margin-top: 16px; }
+  .mem-row { display: grid; grid-template-columns: 132px 1fr; gap: 14px; align-items: center; }
+  .mem-label { font-size: 13.5px; color: var(--ink-2); }
+  .mem-label b { display: block; color: var(--ink); font-weight: 640; font-size: 14px; }
+  .bar { position: relative; height: 34px; background: var(--panel-2);
+         border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
+  .bar i { position: absolute; inset: 0 auto 0 0; display: block; border-radius: 4px 0 0 4px; }
+  .bar b { position: absolute; top: 50%; transform: translateY(-50%); left: 12px;
+           font-family: var(--mono); font-variant-numeric: tabular-nums;
+           font-size: 14px; font-weight: 600; color: #fff; letter-spacing: .01em; }
+  .bar.small b { color: var(--ink); left: auto; }
+  .mem-note { font-size: 13.5px; color: var(--muted); }
+
+  /* ---------- rules table ---------- */
+  .rules { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 8px; }
+  .rules th { text-align: left; font-size: 11.5px; font-family: var(--mono); font-weight: 600;
+              letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
+              padding: 8px 10px 8px 0; border-bottom: 1px solid var(--line-2); }
+  .rules td { padding: 11px 10px 11px 0; border-bottom: 1px solid var(--line);
+              color: var(--ink-2); vertical-align: top; }
+  .rules td:first-child { color: var(--ink); font-weight: 600; white-space: nowrap; }
+  .rules .num { font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--ink); }
+
+  /* ---------- faq ---------- */
+  .faq { margin-top: 8px; border-top: 1px solid var(--line); }
+  .faq details { border-bottom: 1px solid var(--line); }
+  .faq summary { cursor: pointer; padding: 13px 0; font-weight: 600; font-size: 15px;
+                 list-style: none; display: flex; gap: 10px; align-items: flex-start; }
+  .faq summary::-webkit-details-marker { display: none; }
+  .faq summary::before { content: "+"; font-family: var(--mono); color: var(--down);
+                         font-weight: 700; line-height: 1.5; }
+  .faq details[open] summary::before { content: "\2212"; }
+  .faq summary:focus-visible { outline: 2px solid var(--down); outline-offset: 3px; border-radius: 3px; }
+  .faq .a { padding: 0 0 14px 22px; color: var(--ink-2); font-size: 14.5px; }
+  .faq .a p:last-child { margin-bottom: 0; }
+
+  footer { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--line);
+           color: var(--muted); font-size: 13px; }
+
+  @media (max-width: 560px) {
+    .wrap { padding: 28px 16px 60px; }
+    .head { flex-direction: column; gap: 12px; }
+    .head h1 { font-size: 23px; }
+    .mem-row { grid-template-columns: 1fr; gap: 6px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+
+<div class="wrap">
+
+  <header class="head">
+    <svg class="mark" viewBox="0 0 64 64" aria-hidden="true">
+      <rect x="2" y="2" width="60" height="60" rx="14" fill="#1a1a19"/>
+      <polygon points="32,11 17,29 47,29" fill="#3cc85a"/>
+      <polygon points="17,35 47,35 32,53" fill="#3987e5"/>
+    </svg>
+    <div>
+      <h1>LENAKIDS-NetSentry 使用说明</h1>
+      <p class="lede">一个常驻任务栏的网络流量监控小工具：按<strong>软件</strong>看谁在占用带宽，
+        重点抓那些在后台偷偷上传、拖慢网速的程序。装上就不用管，异常时会主动提醒你。</p>
+      <div class="meta">
+        <span class="tag">Windows 10 / 11</span>
+        <span class="tag">需管理员运行</span>
+        <span class="tag">本地运行 · 不上传数据</span>
+        <span class="tag">后台约 8 MB 内存</span>
+      </div>
+    </div>
+  </header>
+
+  <section>
+    <div class="col">
+      <div class="eyebrow">它解决什么问题</div>
+      <h2>网速莫名变慢，但不知道是哪个软件在吃带宽</h2>
+      <p class="lede">很多软件（视频客户端、下载工具、网盘等）会在后台悄悄占用你的<strong>上传</strong>带宽去做自己的事，
+        表现就是网页打不开、会议卡顿，但任务管理器只告诉你"网络繁忙"，看不出是谁。</p>
+      <p class="lede">NetSentry 精确到<strong>每个进程</strong>统计收发流量，并把进程名翻译成你认识的软件名，
+        谁在偷跑一眼就能看到，还能一键禁止它联网。</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="col">
+      <div class="eyebrow">界面速览</div>
+      <h2>双击任务栏图标打开，四个标签页</h2>
+      <p class="lede">下面是主界面（实时监控）的样子——上半部分是速率曲线，下半部分是进程排行，按上行速率从高到低排。</p>
+    </div>
+
+    <div class="shot">
+      <div class="shot-bar">
+        <svg width="15" height="15" viewBox="0 0 64 64" aria-hidden="true">
+          <rect x="2" y="2" width="60" height="60" rx="14" fill="#1a1a19"/>
+          <polygon points="32,11 17,29 47,29" fill="#3cc85a"/>
+          <polygon points="17,35 47,35 32,53" fill="#3987e5"/>
+        </svg>
+        <span class="t">LENAKIDS-NetSentry</span>
+        <span class="dots"><i></i><i></i><i></i></span>
+      </div>
+
+      <div class="shot-tabs">
+        <span class="on">实时监控</span><span>历史统计</span><span>管控名单</span><span>预警记录</span>
+      </div>
+
+      <div class="shot-body">
+        <div class="legend">
+          <b>全部进程</b>
+          <span class="sw"><i style="background:var(--up)"></i>上行 5.1 KB/s</span>
+          <span class="sw"><i style="background:var(--down)"></i>下行 3.6 KB/s</span>
+        </div>
+
+        <div class="periods">
+          <span class="on">10分钟</span><span>30分钟</span><span>1小时</span>
+          <span>6小时</span><span>24小时</span><span>7天</span>
+        </div>
+
+        <div class="chart">
+          <svg viewBox="0 0 600 130" preserveAspectRatio="none" role="img"
+               aria-label="流量曲线示意：橙色为上行，蓝色为下行，右侧出现两次明显的上传尖峰">
+            <g stroke="currentColor" opacity=".13">
+              <line x1="0" y1="32"  x2="600" y2="32"/>
+              <line x1="0" y1="64"  x2="600" y2="64"/>
+              <line x1="0" y1="96"  x2="600" y2="96"/>
+              <line x1="0" y1="128" x2="600" y2="128"/>
+            </g>
+            <path fill="var(--down)" fill-opacity=".22" stroke="none"
+              d="M0,128 L0,127 L60,126 L120,127 L180,125 L240,126 L300,124 L340,120 L380,58 L400,112 L420,30 L440,108 L470,96 L500,112 L530,104 L560,118 L600,122 L600,128 Z"/>
+            <path fill="none" stroke="var(--down)" stroke-width="1.6" stroke-linejoin="round"
+              d="M0,127 L60,126 L120,127 L180,125 L240,126 L300,124 L340,120 L380,58 L400,112 L420,30 L440,108 L470,96 L500,112 L530,104 L560,118 L600,122"/>
+            <path fill="var(--up)" fill-opacity=".22" stroke="none"
+              d="M0,128 L0,127 L60,127 L120,126 L180,127 L240,125 L300,126 L340,122 L380,104 L400,116 L420,88 L440,114 L470,100 L500,116 L530,110 L560,120 L600,124 L600,128 Z"/>
+            <path fill="none" stroke="var(--up)" stroke-width="1.6" stroke-linejoin="round"
+              d="M0,127 L60,127 L120,126 L180,127 L240,125 L300,126 L340,122 L380,104 L400,116 L420,88 L440,114 L470,100 L500,116 L530,110 L560,120 L600,124"/>
+          </svg>
+        </div>
+
+        <div class="tbl-scroll">
+          <table class="proc">
+            <thead>
+              <tr>
+                <th>进程（所属软件）</th><th>状态</th>
+                <th>上行速率 ▼</th><th>下行速率</th><th>今日上行</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>QQLiveService<span style="color:var(--muted)">（腾讯视频）</span></td>
+                <td><span class="chip b">⚠ 黑名单</span></td>
+                <td class="num up">4.8 KB/s</td><td class="num down">1.8 KB/s</td>
+                <td class="num">662 MB</td>
+              </tr>
+              <tr>
+                <td>msedge<span style="color:var(--muted)">（Microsoft Edge）</span></td>
+                <td></td>
+                <td class="num up">32 B/s</td><td class="num down">28 B/s</td>
+                <td class="num">96.4 MB</td>
+              </tr>
+              <tr>
+                <td>svchost<span style="color:var(--muted)">（Windows 系统服务）</span></td>
+                <td></td>
+                <td class="num up">0 B/s</td><td class="num down">0 B/s</td>
+                <td class="num">240 MB</td>
+              </tr>
+              <tr>
+                <td>wpscloudsvr<span style="color:var(--muted)">（WPS 云服务）</span></td>
+                <td><span class="chip w">✅ 白名单</span></td>
+                <td class="num up">0 B/s</td><td class="num down">0 B/s</td>
+                <td class="num">332 MB</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="tabgrid">
+      <div class="panel">
+        <h3>实时监控 <em>此刻</em></h3>
+        <p>看当前谁在收发数据。周期可切 10 分钟到 7 天；单击某个软件，曲线就只显示它自己。</p>
+      </div>
+      <div class="panel">
+        <h3>历史统计 <em>回溯</em></h3>
+        <p>按时间段查流量。可选最近 N 天或自定义起止日期，颗粒度支持按分钟 / 小时 / 天。</p>
+      </div>
+      <div class="panel">
+        <h3>管控名单 <em>处置</em></h3>
+        <p>集中管理三份名单：已禁网、黑名单（重点盯防）、白名单（正常业务，不再提醒）。</p>
+      </div>
+      <div class="panel">
+        <h3>预警记录 <em>留痕</em></h3>
+        <p>所有触发过的异常提醒都记在这里，可随时回看或清空。</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="col">
+      <div class="eyebrow">安装与启动</div>
+      <h2>三步就能跑起来</h2>
+      <ol class="steps">
+        <li>
+          <div>
+            <h3>确认系统有 .NET 8 桌面运行时</h3>
+            <p class="lede">大多数电脑已自带。若双击后提示缺少运行环境，按提示下载安装一次即可，以后不用再装。</p>
+          </div>
+        </li>
+        <li>
+          <div>
+            <h3>双击 <code>LENAKIDS-NetSentry.exe</code></h3>
+            <p class="lede">会弹出管理员授权窗口，点<strong>「是」</strong>。
+              这一步是必需的——按进程统计流量要用到系统内核接口，和任务管理器是同一套机制。</p>
+          </div>
+        </li>
+        <li>
+          <div>
+            <h3>程序缩到任务栏右下角</h3>
+            <p class="lede"><strong>双击</strong>托盘图标打开主界面，<strong>右键</strong>是功能菜单。
+              关闭窗口只是收起来，监控仍在后台继续。要彻底退出请用右键菜单里的「退出」。</p>
+          </div>
+        </li>
+      </ol>
+      <div class="note" style="margin-top:18px">
+        <strong>图标含义：</strong>灰色 = 空闲，绿蓝 = 正在收发数据，红色 = 正在预警。
+        鼠标悬停在图标上可直接看到当前总速率。
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="col">
+      <div class="eyebrow">开机自启</div>
+      <h2>设置一次，以后开机自动静默运行</h2>
+      <p class="lede"><strong>右键托盘图标 → 勾选「开机自启动（静默）」</strong>，就这一步。
+        之后每次开机它会自己启动并待在托盘里，<strong>不用手动打开，也不会再弹授权窗口</strong>。
+        再点一次即可取消。</p>
+      <div class="note">
+        <strong>注意：</strong>该设置记录的是当前程序位置。如果之后把程序文件夹<strong>移动到别处</strong>，
+        请重新勾选一次。放着不动则一直有效。
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="col">
+      <div class="eyebrow">日常怎么用</div>
+      <h2>四个最常用的操作</h2>
+      <ul class="bul">
+        <li><strong>找出谁在偷跑</strong>：打开实时监控，列表默认按上行速率排序，排在最上面、
+          而你并没有在用的软件就是重点怀疑对象。</li>
+        <li><strong>禁止某个软件联网</strong>：在列表里右键它 → 「禁止联网」。
+          为防误点，需要再勾选一次确认框才会生效。禁用后重启电脑依然有效，
+          随时可在「管控名单」里解除。</li>
+        <li><strong>把正常业务加入白名单</strong>：如果某个软件确实是工作需要（比如同步、备份类），
+          右键 → 「加入白名单」，它就不会再触发任何提醒。</li>
+        <li><strong>查历史规律</strong>：到历史统计页，选好时间范围，
+          <strong>单击某个软件</strong>就能只看它的流量曲线；
+          <strong>单击图表上的某一格</strong>可以逐级放大（按天 → 那一天的各小时 → 那一小时的每分钟），
+          用来定位"每天固定时间点偷偷上传"这类规律特别好用。</li>
+      </ul>
+      <p class="lede">另外，列表的表头可以<strong>单击排序</strong>（再点一次切换升/降序）、
+        <strong>拖动分隔线调整列宽</strong>；底部的状态按钮可以按「已禁网 / 预警中 / 黑名单 / 白名单」筛选。</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="col">
+      <div class="eyebrow">自动提醒规则</div>
+      <h2>满足以下任一条件就会弹出提醒</h2>
+      <div class="tbl-scroll">
+        <table class="rules">
+          <thead>
+            <tr><th>规则</th><th>默认触发条件</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>上传速率过高</td>
+              <td>任一软件上行速率超过 <span class="num">2 Mbps</span> 并持续 <span class="num">10 秒</span></td>
+            </tr>
+            <tr>
+              <td>黑名单点名</td>
+              <td>名单内软件（腾讯视频、爱奇艺、迅雷、百度网盘等已内置）上传超过 <span class="num">100 KB/s</span></td>
+            </tr>
+            <tr>
+              <td>当日上传超量</td>
+              <td>某软件当天累计上传超过 <span class="num">1 GB</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="lede" style="margin-top:14px">提醒会以系统通知的形式弹出，同时记入「预警记录」。
+        同一个软件的同一条规则有 10 分钟冷却，不会反复打扰。
+        <strong>白名单内的软件不受任何规则约束。</strong></p>
+      <p class="lede">觉得默认值不合适？右键托盘 →「打开配置文件」可自行调整阈值，改完重启程序生效。</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="col">
+      <div class="eyebrow">资源占用 · 实测</div>
+      <h2>常驻后台几乎无感</h2>
+      <p class="lede">经过内存优化后，程序在后台静默运行时的占用已降到很低的水平——
+        比大多数后台服务还小。以下为任务管理器实测数据：</p>
+    </div>
+
+    <div class="mem">
+      <div class="mem-row">
+        <div class="mem-label"><b>静默后台</b>窗口关闭时（常态）</div>
+        <div class="bar small">
+          <i style="width:12.7%;background:var(--good)"></i>
+          <b style="left:calc(12.7% + 12px)">8.2 MB</b>
+        </div>
+      </div>
+      <div class="mem-row">
+        <div class="mem-label"><b>打开窗口</b>查看数据时</div>
+        <div class="bar">
+          <i style="width:100%;background:var(--down)"></i>
+          <b>64.4 MB</b>
+        </div>
+      </div>
+      <p class="mem-note">
+        平时它只是待在托盘里，也就是 <strong>8 MB 左右</strong>；只有你打开界面看图表时才会用到较多内存，
+        关掉窗口后会自动回落。CPU 占用长期在 0% 附近。
+      </p>
+    </div>
+  </section>
+
+  <section>
+    <div class="col">
+      <div class="eyebrow">数据与隐私</div>
+      <h2>所有记录都在你自己电脑上</h2>
+      <p class="lede">程序<strong>不联网上传任何数据</strong>，也不附带任何推广组件。
+        统计结果保存在本机：<code>%APPDATA%\NetSentry</code>
+        （右键托盘 →「打开数据目录」可直接跳转）。</p>
+      <ul class="bul">
+        <li><code>config.json</code> — 提醒阈值、黑白名单等设置</li>
+        <li><code>alerts.log</code> — 历史提醒记录</li>
+        <li><code>history\</code> — 流量历史，分钟级数据默认保留一年，占用约 50 MB，过期自动清理</li>
+      </ul>
+    </div>
+  </section>
+
+  <section>
+    <div class="col">
+      <div class="eyebrow">常见问题</div>
+      <h2>遇到问题先看这里</h2>
+      <div class="faq">
+        <details>
+          <summary>为什么一定要管理员权限？</summary>
+          <div class="a"><p>按进程统计流量依赖 Windows 的内核事件接口，系统硬性要求管理员权限，
+            任务管理器的网络统计也是同一机制。设置了「开机自启动」后就不会再反复弹授权了。</p></div>
+        </details>
+        <details>
+          <summary>历史统计里选"按分钟"是空的？</summary>
+          <div class="a"><p>分钟级数据是从你安装本程序之后才开始记录的，之前没有数据。
+            运行一两天后就会逐渐丰满。查更早的时间段请改用"按小时"或"按天"。</p></div>
+        </details>
+        <details>
+          <summary>禁止联网后会不会影响软件正常使用？</summary>
+          <div class="a"><p>会——被禁的程序将完全无法联网。请只对确认是在偷跑流量的软件使用。
+            如果误禁了，到「管控名单」页点「解除选中」即可恢复，立即生效。</p></div>
+        </details>
+        <details>
+          <summary>有些进程名后面没有软件备注？</summary>
+          <div class="a"><p>程序会自动识别绝大多数常见软件。少数受系统保护的进程读不到信息，
+            会只显示进程名，这是正常现象，不影响流量统计。</p></div>
+        </details>
+        <details>
+          <summary>关掉窗口是不是就停止监控了？</summary>
+          <div class="a"><p>没有。关闭窗口只是收回托盘，后台仍在持续记录。
+            要完全停止请右键托盘图标选择「退出」。</p></div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    LENAKIDS-NetSentry · 内部使用说明 · 遇到问题或需要新增功能，请联系 IT 反馈
+  </footer>
+</div>

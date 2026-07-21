@@ -1,0 +1,108 @@
+using System.ComponentModel;
+using System.Windows.Media;
+using NetSentry.Core;
+
+namespace NetSentry.UI;
+
+/// <summary>详情列表中的一行（按进程名聚合），支持实时排序刷新。</summary>
+public sealed class ProcessRow : INotifyPropertyChanged
+{
+    public ProcessRow(string name) => Name = name;
+
+    public string Name { get; }
+
+    private string? _friendly;
+    /// <summary>自动识别的所属软件（中文备注）。</summary>
+    public string? Friendly
+    {
+        get => _friendly;
+        set { if (_friendly != value) { _friendly = value; Notify(nameof(Friendly)); Notify(nameof(NameDisplay)); } }
+    }
+
+    /// <summary>列表显示："进程名（软件名）"，识别不出时只显示进程名。</summary>
+    public string NameDisplay => string.IsNullOrEmpty(_friendly) ? Name : $"{Name}（{_friendly}）";
+
+    /// <summary>exe 路径（禁网/打开位置用），受保护进程可能为 null。</summary>
+    public string? Path { get; set; }
+
+    private ImageSource? _icon;
+    public ImageSource? Icon
+    {
+        get => _icon;
+        set { if (!ReferenceEquals(_icon, value)) { _icon = value; Notify(nameof(Icon)); } }
+    }
+
+    private double _upBps;
+    public double UpBps
+    {
+        get => _upBps;
+        set { if (Math.Abs(_upBps - value) > 0.5) { _upBps = value; Notify(nameof(UpBps)); Notify(nameof(UpRateText)); } }
+    }
+
+    private double _downBps;
+    public double DownBps
+    {
+        get => _downBps;
+        set { if (Math.Abs(_downBps - value) > 0.5) { _downBps = value; Notify(nameof(DownRateText)); } }
+    }
+
+    private long _dayUp;
+    public long DayUp
+    {
+        get => _dayUp;
+        set { if (_dayUp != value) { _dayUp = value; Notify(nameof(DayUpText)); } }
+    }
+
+    private long _dayDown;
+    public long DayDown
+    {
+        get => _dayDown;
+        set { if (_dayDown != value) { _dayDown = value; Notify(nameof(DayDownText)); } }
+    }
+
+    private string _flag = "";
+    /// <summary>状态标记：🚫已禁网 / 🔥预警中 / ⚠黑名单 / ✅白名单。</summary>
+    public string Flag
+    {
+        get => _flag;
+        set { if (_flag != value) { _flag = value; Notify(nameof(Flag)); } }
+    }
+
+    // 下面四个状态供底部筛选按钮使用（实时筛选依赖它们的变更通知）
+
+    private bool _isBlocked;
+    public bool IsBlocked
+    {
+        get => _isBlocked;
+        set { if (_isBlocked != value) { _isBlocked = value; Notify(nameof(IsBlocked)); } }
+    }
+
+    private bool _isAlerting;
+    public bool IsAlerting
+    {
+        get => _isAlerting;
+        set { if (_isAlerting != value) { _isAlerting = value; Notify(nameof(IsAlerting)); } }
+    }
+
+    private bool _isBlacklisted;
+    public bool IsBlacklisted
+    {
+        get => _isBlacklisted;
+        set { if (_isBlacklisted != value) { _isBlacklisted = value; Notify(nameof(IsBlacklisted)); } }
+    }
+
+    private bool _isWhitelisted;
+    public bool IsWhitelisted
+    {
+        get => _isWhitelisted;
+        set { if (_isWhitelisted != value) { _isWhitelisted = value; Notify(nameof(IsWhitelisted)); } }
+    }
+
+    public string UpRateText => Fmt.Rate(_upBps);
+    public string DownRateText => Fmt.Rate(_downBps);
+    public string DayUpText => Fmt.Bytes(_dayUp);
+    public string DayDownText => Fmt.Bytes(_dayDown);
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    private void Notify(string prop) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(prop));
+}
