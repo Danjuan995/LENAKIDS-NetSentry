@@ -27,7 +27,7 @@ public static class HistoryQuery
     {
         // 先按分钟取出，再按需要合并成小时/天
         var buckets = new List<Bucket>();
-        for (var d = from.Date; d <= to.Date; d = d.AddDays(1))
+        for (var d = from.Date; d < to; d = d.AddDays(1))
         {
             var data = clash != null && clash.IsToday(d)
                 ? clash.TodayMinute
@@ -84,7 +84,7 @@ public static class HistoryQuery
     public static Dictionary<string, long[]> ProxyTotals(ClashMonitor? clash, DateTime from, DateTime to)
     {
         var totals = new Dictionary<string, long[]>(StringComparer.OrdinalIgnoreCase);
-        for (var d = from.Date; d <= to.Date; d = d.AddDays(1))
+        for (var d = from.Date; d < to; d = d.AddDays(1))
         {
             var data = clash != null && clash.IsToday(d)
                 ? clash.TodayMinute
@@ -129,7 +129,7 @@ public static class HistoryQuery
                 return new Series(buckets, 86400);
 
             case Gran.Hour:
-                for (var d = from.Date; d <= to.Date; d = d.AddDays(1))
+                for (var d = from.Date; d < to; d = d.AddDays(1))
                 {
                     var data = agg.IsToday(d) ? agg.TodayHourly : HistoryStore.LoadHourly(d);
                     var up = new long[24];
@@ -152,7 +152,7 @@ public static class HistoryQuery
                 return new Series(buckets, 3600);
 
             default:
-                for (var d = from.Date; d <= to.Date; d = d.AddDays(1))
+                for (var d = from.Date; d < to; d = d.AddDays(1))
                 {
                     var data = agg.IsToday(d) ? agg.TodayMinute : MinuteStore.Load(d);
                     var up = new long[1440];
@@ -183,19 +183,7 @@ public static class HistoryQuery
         if (maxPoints < 1 || s.Buckets.Count <= maxPoints) return s;
 
         int factor = (int)Math.Ceiling(s.Buckets.Count / (double)maxPoints);
-        var merged = new List<Bucket>(s.Buckets.Count / factor + 1);
-        for (int i = 0; i < s.Buckets.Count; i += factor)
-        {
-            long up = 0, down = 0;
-            int n = Math.Min(factor, s.Buckets.Count - i);
-            for (int j = 0; j < n; j++)
-            {
-                up += s.Buckets[i + j].Up;
-                down += s.Buckets[i + j].Down;
-            }
-            merged.Add(new Bucket(s.Buckets[i].Time, up, down));
-        }
-        return new Series(merged, s.BucketSeconds * factor);
+        return Merge(s, factor);
     }
 
     /// <summary>区间内各进程的流量排行（整天区间走日数据，跨小时区间走分钟数据）。</summary>
@@ -214,7 +202,7 @@ public static class HistoryQuery
         }
         else
         {
-            for (var d = from.Date; d <= to.Date; d = d.AddDays(1))
+            for (var d = from.Date; d < to; d = d.AddDays(1))
             {
                 var data = agg.IsToday(d) ? agg.TodayMinute : MinuteStore.Load(d);
                 foreach (var (name, byMinute) in data)
